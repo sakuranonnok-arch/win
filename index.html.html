@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โปรแกรมคำนวณเลขไหล</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .neumorphic-header { background: linear-gradient(145deg, #3b82f6, #2563eb); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), inset 0 2px 4px rgba(255, 255, 255, 0.2); }
+        .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    </style>
+</head>
+<body id="bodyBg" class="bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 min-h-screen p-2 lg:p-8 text-gray-800 transition-all duration-500">
+
+    <div id="app" class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-4 gap-4">
+        <div class="fixed top-2 right-2 flex gap-1 z-50 bg-white/20 p-1 rounded-full backdrop-blur-sm">
+            <button onclick="changeTheme('from-indigo-500 via-purple-500 to-pink-500')" class="w-6 h-6 rounded-full bg-indigo-500 border border-white"></button>
+            <button onclick="changeTheme('from-emerald-500 via-teal-500 to-cyan-500')" class="w-6 h-6 rounded-full bg-emerald-500 border border-white"></button>
+            <button onclick="changeTheme('from-orange-400 via-rose-500 to-purple-600')" class="w-6 h-6 rounded-full bg-orange-500 border border-white"></button>
+        </div>
+
+        <div class="lg:col-span-1">
+            <div class="bg-white/90 backdrop-blur-xl p-4 rounded-3xl shadow-2xl">
+                <div class="text-center mb-4">
+                    <div id="date" class="text-purple-600 font-bold text-xs uppercase"></div>
+                    <div id="time" class="text-4xl font-black text-gray-900 tabular-nums"></div>
+                </div>
+                
+                <div class="flex gap-2 mb-3">
+                    <input id="inputVal" type="number" class="w-full p-3 bg-gray-100 rounded-2xl border text-center text-lg font-bold outline-none focus:ring-2 focus:ring-purple-400" placeholder="กรอกผล 5 ตัว">
+                    <button onclick="processInput()" class="bg-blue-600 text-white px-4 rounded-2xl font-bold hover:bg-blue-700 transition">ตกลง</button>
+                </div>
+
+                <button onclick="clearAll()" class="w-full p-3 font-bold bg-orange-500 text-white rounded-2xl shadow-lg mb-4 hover:bg-orange-600 transition text-sm">ล้างข้อมูลทั้งหมด</button>
+                
+                <div class="bg-white p-4 rounded-2xl border shadow-inner">
+                    <h3 class="font-bold text-gray-700 mb-2 text-sm">สถิติเลข 0-9 (%)</h3>
+                    <div id="statsContainer" class="grid grid-cols-5 gap-1"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-3 bg-white/90 backdrop-blur-xl p-4 rounded-3xl shadow-2xl table-container">
+            <table class="w-full border-separate border-spacing-1">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl hidden z-50">คัดลอกพร้อมชื่อหัวตารางแล้ว!</div>
+
+    <script>
+        let history = [];
+        let data = { top8:[], top7:[], top4:[], top3:[], bot8:[], bot7:[], bot4:[], bot3:[] };
+        const cols = [
+            {id: 'top8', label: 'ไหล 8 บน'}, {id: 'top7', label: 'ไหล 7 บน'}, {id: 'top4', label: 'ไหล 4 บน'}, {id: 'top3', label: 'ไหล 3 บน'},
+            {id: 'bot8', label: 'ไหล 8 ล่าง'}, {id: 'bot7', label: 'ไหล 7 ล่าง'}, {id: 'bot4', label: 'ไหล 4 ล่าง'}, {id: 'bot3', label: 'ไหล 3 ล่าง'}
+        ];
+
+        function changeTheme(gradient) { document.getElementById('bodyBg').className = `min-h-screen bg-gradient-to-br ${gradient} p-2 lg:p-8 text-gray-800 transition-all duration-500`; }
+        function updateDateTime() { const now = new Date(); document.getElementById('date').innerText = now.toLocaleDateString('th-TH', { day: 'numeric', month: 'long' }); document.getElementById('time').innerText = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); }
+        setInterval(updateDateTime, 1000); updateDateTime();
+
+        function copyText(val, label) {
+            if (!val || val === '-') return;
+            const textToCopy = `${label}: ${val}`;
+            const textArea = document.createElement("textarea");
+            textArea.value = textToCopy;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textArea);
+            const toast = document.getElementById('toast');
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2000);
+        }
+
+        function processInput() {
+            const input = document.getElementById('inputVal');
+            if(input.value.length < 5) return alert("กรุณากรอก 5 ตัว");
+            history = [input.value, ...history].slice(0, 10);
+            cols.forEach(c => {
+                const count = parseInt(c.label.match(/\d+/)[0]);
+                const source = c.label.includes('บน') ? history.map(v => v.substring(0,3)).join('').split('') : history.map(v => v.substring(3,5)).join('').split('');
+                const freq = {}; source.forEach(n => freq[n] = (freq[n]||0)+1);
+                let res = Object.keys(freq).sort((a,b) => freq[b]-freq[a] || a-b).slice(0, count);
+                ['0','1','2','3','4','5','6','7','8','9'].forEach(d => { if(res.length < count && !res.includes(d)) res.push(d); });
+                data[c.id] = [res.sort().join(''), ...data[c.id]].slice(0, 10);
+            });
+            renderTable(); renderStats(); input.value = '';
+        }
+
+        document.getElementById('inputVal').addEventListener('keypress', (e) => { if(e.key === 'Enter') processInput(); });
+
+        function renderTable() {
+            const head = document.getElementById('tableHead');
+            const body = document.getElementById('tableBody');
+            head.innerHTML = `<tr>${cols.map(c => `
+                <th class="text-center min-w-[80px]">
+                    <div class="neumorphic-header text-white rounded-2xl p-2 flex flex-col items-center gap-1 shadow-md border-b-2 border-blue-800">
+                        <span class="text-[9px] font-bold">${c.label}</span>
+                        <button onclick="event.stopPropagation(); data['${c.id}']=[] || renderTable()" class="bg-white/20 rounded-full p-0.5"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></button>
+                    </div>
+                </th>`).join('')}</tr>`;
+            body.innerHTML = '';
+            for(let r=0; r<10; r++) {
+                body.innerHTML += `<tr>${cols.map(c => `<td class="text-center"><div onclick="copyText('${data[c.id][r] || ''}', '${c.label}')" class="p-2 rounded-xl bg-white shadow-sm text-xs font-bold cursor-pointer hover:bg-blue-50 h-10 flex items-center justify-center border border-gray-100">${data[c.id][r] || '-'}</div></td>`).join('')}</tr>`;
+            }
+        }
+
+        function renderStats() {
+            const all = history.join('').split(''); const total = all.length; const container = document.getElementById('statsContainer'); container.innerHTML = '';
+            for(let i=0; i<10; i++) {
+                const pct = total === 0 ? 0 : Math.round((all.filter(n => n == i).length/total)*100);
+                container.innerHTML += `<div class="flex flex-col items-center"><div class="w-full h-10 bg-gray-200 rounded-lg relative overflow-hidden"><div class="absolute bottom-0 w-full bg-indigo-500" style="height: ${pct}%"></div></div><span class="text-[10px] font-bold mt-0.5">${i}</span></div>`;
+            }
+        }
+
+        function clearAll() { data = { top8:[], top7:[], top4:[], top3:[], bot8:[], bot7:[], bot4:[], bot3:[] }; history = []; renderTable(); renderStats(); }
+        renderTable();
+    </script>
+</body>
+</html>
